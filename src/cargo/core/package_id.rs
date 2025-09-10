@@ -198,6 +198,7 @@ impl PackageId {
     }
 }
 
+#[derive(Debug)]
 pub struct PackageIdStableHash<'a>(PackageId, &'a Path);
 
 impl<'a> Hash for PackageIdStableHash<'a> {

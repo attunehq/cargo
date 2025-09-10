@@ -67,7 +67,7 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Error};
 use lazycell::LazyCell;
-use tracing::{debug, instrument, trace};
+use tracing::{debug, info, instrument, trace};
 
 pub use self::build_config::UserIntent;
 pub use self::build_config::{BuildConfig, CompileMode, MessageFormat, TimingOutput};
@@ -264,12 +264,14 @@ fn make_failed_scrape_diagnostic(
 }
 
 /// Creates a unit of work invoking `rustc` for building the `unit`.
+#[instrument(skip(build_runner, unit, exec))]
 fn rustc(
     build_runner: &mut BuildRunner<'_, '_>,
     unit: &Unit,
     exec: &Arc<dyn Executor>,
 ) -> CargoResult<Work> {
     let mut rustc = prepare_rustc(build_runner, unit)?;
+    info!(%rustc, "rustc args");
     let build_plan = build_runner.bcx.build_config.build_plan;
 
     let name = unit.pkg.name();
@@ -732,6 +734,7 @@ where
 /// This builds a static view of the invocation. Flags depending on the
 /// completion of other units will be added later in runtime, such as flags
 /// from build scripts.
+#[instrument(skip(build_runner, unit))]
 fn prepare_rustc(build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> CargoResult<ProcessBuilder> {
     let gctx = build_runner.bcx.gctx;
     let is_primary = build_runner.is_primary_package(unit);
@@ -1113,6 +1116,7 @@ fn add_error_format_and_color(build_runner: &BuildRunner<'_, '_>, cmd: &mut Proc
 }
 
 /// Adds essential rustc flags and environment variables to the command to execute.
+#[instrument(skip(build_runner, cmd, unit))]
 fn build_base_args(
     build_runner: &BuildRunner<'_, '_>,
     cmd: &mut ProcessBuilder,
@@ -1292,8 +1296,9 @@ fn build_base_args(
         cmd.arg("-C").arg("rpath");
     }
 
-    cmd.arg("--out-dir")
-        .arg(&build_runner.files().out_dir(unit));
+    let out_dir = build_runner.files().out_dir(unit);
+    info!(?out_dir, "rustc out_dir");
+    cmd.arg("--out-dir").arg(&out_dir);
 
     fn opt(cmd: &mut ProcessBuilder, key: &str, prefix: &str, val: Option<&OsStr>) {
         if let Some(val) = val {

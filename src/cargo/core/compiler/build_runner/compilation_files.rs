@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lazycell::LazyCell;
-use tracing::debug;
+use tracing::{debug, info, instrument};
 
 use super::{BuildContext, BuildRunner, CompileKind, FileFlavor, Layout};
 use crate::core::compiler::{CompileMode, CompileTarget, CrateType, FileType, Unit};
@@ -200,27 +200,36 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
 
     /// Gets the short hash based only on the `PackageId`.
     /// Used for the metadata when `c_extra_filename` returns `None`.
+    #[instrument(skip(self))]
     fn target_short_hash(&self, unit: &Unit) -> String {
         let hashable = unit.pkg.package_id().stable_hash(self.ws.root());
+        info!(?hashable, "target_short_hash");
         util::short_hash(&(METADATA_VERSION, hashable))
     }
 
     /// Returns the directory where the artifacts for the given unit are
     /// initially created.
+    #[instrument(skip(self))]
     pub fn out_dir(&self, unit: &Unit) -> PathBuf {
         // Docscrape units need to have doc/ set as the out_dir so sources for reverse-dependencies
         // will be put into doc/ and not into deps/ where the *.examples files are stored.
         if unit.mode.is_doc() || unit.mode.is_doc_scrape() {
+            info!("out_dir branch: doc");
             self.layout(unit.kind).doc().to_path_buf()
         } else if unit.mode.is_doc_test() {
+            info!("out_dir branch: doc test");
             panic!("doc tests do not have an out dir");
         } else if unit.target.is_custom_build() {
+            info!("out_dir branch: build script");
             self.build_script_dir(unit)
         } else if unit.target.is_example() {
+            info!("out_dir branch: example");
             self.layout(unit.kind).build_examples().to_path_buf()
         } else if unit.artifact.is_true() {
+            info!("out_dir branch: artifact");
             self.artifact_dir(unit)
         } else {
+            info!("out_dir branch: deps");
             self.deps_dir(unit).to_path_buf()
         }
     }
@@ -234,12 +243,16 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     ///
     /// Note that some units may share the same directory, so care should be
     /// taken in those cases!
+    #[instrument(skip(self))]
     fn pkg_dir(&self, unit: &Unit) -> String {
         let name = unit.pkg.package_id().name();
         let meta = self.metas[unit];
+        info!(?name, ?meta, "pkg_dir");
         if let Some(c_extra_filename) = meta.c_extra_filename() {
+            info!(?c_extra_filename, "pkg_dir branch: c_extra_filename");
             format!("{}-{}", name, c_extra_filename)
         } else {
+            info!("pkg_dir branch: short hash");
             format!("{}-{}", name, self.target_short_hash(unit))
         }
     }
@@ -298,6 +311,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
 
     /// Returns the directory where a compiled build script is stored.
     /// `/path/to/target/{debug,release}/build/PKG-HASH`
+    #[instrument(skip(self))]
     pub fn build_script_dir(&self, unit: &Unit) -> PathBuf {
         assert!(unit.target.is_custom_build());
         assert!(!unit.mode.is_run_custom_build());
@@ -308,6 +322,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
 
     /// Returns the directory for compiled artifacts files.
     /// `/path/to/target/{debug,release}/deps/artifact/KIND/PKG-HASH`
+    #[instrument(skip(self))]
     fn artifact_dir(&self, unit: &Unit) -> PathBuf {
         assert!(self.metas.contains_key(unit));
         assert!(unit.artifact.is_true());
