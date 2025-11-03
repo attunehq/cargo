@@ -9,6 +9,7 @@ use cargo_util::ProcessBuilder;
 use std::fmt::Write;
 use std::path::Path;
 use std::path::PathBuf;
+use tracing::{info, instrument};
 
 const ITEM_INDENT: &str = "    ";
 
@@ -123,11 +124,14 @@ pub fn print_available_tests(ws: &Workspace<'_>, options: &CompileOptions) -> Ca
 ///
 /// The first returned value here is the argument to pass to rustc, and the
 /// second is the cwd that rustc should operate in.
+#[instrument(skip_all)]
 pub fn path_args(ws: &Workspace<'_>, unit: &Unit) -> (PathBuf, PathBuf) {
+    info!(pkg = ?unit.pkg, "unit");
     let src = match unit.target.src_path() {
         TargetSourcePath::Path(path) => path.to_path_buf(),
         TargetSourcePath::Metabuild => unit.pkg.manifest().metabuild_path(ws.build_dir()),
     };
+    info!(?src);
     assert!(src.is_absolute());
     if unit.pkg.package_id().source_id().is_path() {
         // Determine which path we make this relative to: usually it's the workspace root,
@@ -136,11 +140,16 @@ pub fn path_args(ws: &Workspace<'_>, unit: &Unit) -> (PathBuf, PathBuf) {
             None => ws.root().to_owned(),
             Some(root_dir) => normalize_path(&ws.gctx().cwd().join(root_dir)),
         };
+        info!(?root);
         if let Ok(path) = src.strip_prefix(&root) {
-            return (path.to_path_buf(), root);
+            let ret = (path.to_path_buf(), root);
+            info!(?ret);
+            return ret;
         }
     }
-    (src, unit.pkg.root().to_path_buf())
+    let ret = (src, unit.pkg.root().to_path_buf());
+    info!(?ret);
+    ret
 }
 
 pub fn add_path_args(ws: &Workspace<'_>, unit: &Unit, cmd: &mut ProcessBuilder) {
