@@ -375,6 +375,7 @@ mod dirty_reason;
 use std::collections::hash_map::{Entry, HashMap};
 use std::env;
 use std::ffi::OsString;
+use std::fmt;
 use std::fs;
 use std::fs::File;
 use std::hash::{self, Hash, Hasher};
@@ -557,6 +558,18 @@ struct DepFingerprint {
     /// The dependency's fingerprint we recursively point to, containing all the
     /// other hash information we'd otherwise need.
     fingerprint: Arc<Fingerprint>,
+}
+
+impl fmt::Debug for DepFingerprint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DepFingerprint")
+            .field("pkg_id", &self.pkg_id)
+            .field("name", &self.name)
+            .field("public", &self.public)
+            .field("only_requires_rmeta", &self.only_requires_rmeta)
+            .field("fingerprint", &self.fingerprint.hash_u64())
+            .finish()
+    }
 }
 
 /// A fingerprint can be considered to be a "short string" representing the
@@ -1470,6 +1483,7 @@ fn calculate_normal(
     build_runner: &mut BuildRunner<'_, '_>,
     unit: &Unit,
 ) -> CargoResult<Fingerprint> {
+    info!(name = ?unit.pkg.name(), version = ?unit.pkg.version(), mode = ?unit.mode, "calculate normal");
     let deps = {
         // Recursively calculate the fingerprint for all of our dependencies.
         //
@@ -1488,6 +1502,7 @@ fn calculate_normal(
         deps.sort_by(|a, b| a.pkg_id.cmp(&b.pkg_id));
         deps
     };
+    info!(?deps);
 
     // Afterwards calculate our own fingerprint information.
     let build_root = build_root(build_runner);
@@ -1524,6 +1539,7 @@ fn calculate_normal(
         })
         .map(|output| output.path.clone())
         .collect();
+    info!(?outputs);
 
     // Fill out a bunch more information that we'll be tracking typically
     // hashed to take up less space on disk as we just need to know when things
@@ -1584,6 +1600,7 @@ fn calculate_run_custom_build(
     build_runner: &mut BuildRunner<'_, '_>,
     unit: &Unit,
 ) -> CargoResult<Fingerprint> {
+    info!(name = ?unit.pkg.name(), version = ?unit.pkg.version(), mode = ?unit.mode, "calculate run custom build");
     assert!(unit.mode.is_run_custom_build());
     // Using the `BuildDeps` information we'll have previously parsed and
     // inserted into `build_explicit_deps` built an initial snapshot of the
@@ -1614,6 +1631,8 @@ See https://doc.rust-lang.org/cargo/reference/build-scripts.html#rerun-if-change
     )?
     .unwrap();
     let output = deps.build_script_output.clone();
+    let outputs = if overridden { Vec::new() } else { vec![output] };
+    info!(?outputs);
 
     // Include any dependencies of our execution, which is typically just the
     // compilation of the build script itself. (if the build script changes we
@@ -1629,6 +1648,7 @@ See https://doc.rust-lang.org/cargo/reference/build-scripts.html#rerun-if-change
             .map(|dep| DepFingerprint::new(build_runner, unit, &dep))
             .collect::<CargoResult<Vec<_>>>()?
     };
+    info!(?deps);
 
     let rustflags = unit.rustflags.to_vec();
 
@@ -1636,7 +1656,7 @@ See https://doc.rust-lang.org/cargo/reference/build-scripts.html#rerun-if-change
         local: Mutex::new(local),
         rustc: util::hash_u64(&build_runner.bcx.rustc().verbose_version),
         deps,
-        outputs: if overridden { Vec::new() } else { vec![output] },
+        outputs,
         rustflags,
 
         // Most of the other info is blank here as we don't really include it

@@ -143,12 +143,12 @@ pub fn path_args(ws: &Workspace<'_>, unit: &Unit) -> (PathBuf, PathBuf) {
         info!(?root);
         if let Ok(path) = src.strip_prefix(&root) {
             let ret = (path.to_path_buf(), root);
-            info!(?ret);
+            info!(?ret, branch = "path");
             return ret;
         }
     }
     let ret = (src, unit.pkg.root().to_path_buf());
-    info!(?ret);
+    info!(?ret, branch = "default");
     ret
 }
 
