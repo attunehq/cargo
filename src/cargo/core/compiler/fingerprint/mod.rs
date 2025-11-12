@@ -391,7 +391,7 @@ use filetime::FileTime;
 use serde::de;
 use serde::ser;
 use serde::{Deserialize, Serialize};
-use tracing::{debug, info};
+use tracing::{debug, info, instrument};
 
 use crate::core::compiler::unit_graph::UnitDep;
 use crate::core::Package;
@@ -1339,6 +1339,7 @@ impl hash::Hash for Fingerprint {
 }
 
 impl DepFingerprint {
+    #[instrument(name = "DepFingerprint::new", skip_all, fields(parent = ?ShortDebugUnit(parent), dep = ?ShortDebugUnit(&dep.unit)))]
     fn new(
         build_runner: &mut BuildRunner<'_, '_>,
         parent: &Unit,
@@ -1477,13 +1478,28 @@ fn calculate(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResult
     Ok(fingerprint)
 }
 
+struct ShortDebugUnit<'a>(&'a Unit);
+
+impl<'a> fmt::Debug for ShortDebugUnit<'a> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let unit = &self.0;
+        f.debug_struct("Unit")
+            .field("pkg", &unit.pkg.name())
+            .field("version", &unit.pkg.version())
+            .field("mode", &unit.mode)
+            .field("target", &unit.target)
+            .finish()
+    }
+}
+
 /// Calculate a fingerprint for a "normal" unit, or anything that's not a build
 /// script. This is an internal helper of [`calculate`], don't call directly.
+#[instrument(skip_all, fields(unit = ?ShortDebugUnit(unit)))]
 fn calculate_normal(
     build_runner: &mut BuildRunner<'_, '_>,
     unit: &Unit,
 ) -> CargoResult<Fingerprint> {
-    info!(name = ?unit.pkg.name(), version = ?unit.pkg.version(), mode = ?unit.mode, "calculate normal");
+    info!("calculate normal");
     let deps = {
         // Recursively calculate the fingerprint for all of our dependencies.
         //
@@ -1494,6 +1510,13 @@ fn calculate_normal(
         //
         // Create Vec since mutable build_runner is needed in closure.
         let deps = Vec::from(build_runner.unit_deps(unit));
+        info!(
+            deps = ?deps
+                .iter()
+                .map(|dep| ShortDebugUnit(&dep.unit))
+                .collect::<Vec<_>>(),
+            "dep units"
+        );
         let mut deps = deps
             .into_iter()
             .filter(|dep| !dep.unit.target.is_bin() || dep.unit.artifact.is_true())
@@ -1502,7 +1525,7 @@ fn calculate_normal(
         deps.sort_by(|a, b| a.pkg_id.cmp(&b.pkg_id));
         deps
     };
-    info!(?deps);
+    info!(?deps, "dep fingerprints");
 
     // Afterwards calculate our own fingerprint information.
     let build_root = build_root(build_runner);
@@ -1596,11 +1619,12 @@ fn calculate_normal(
 
 /// Calculate a fingerprint for an "execute a build script" unit.  This is an
 /// internal helper of [`calculate`], don't call directly.
+#[instrument(skip_all, fields(unit = ?ShortDebugUnit(unit)))]
 fn calculate_run_custom_build(
     build_runner: &mut BuildRunner<'_, '_>,
     unit: &Unit,
 ) -> CargoResult<Fingerprint> {
-    info!(name = ?unit.pkg.name(), version = ?unit.pkg.version(), mode = ?unit.mode, "calculate run custom build");
+    info!("calculate run custom build");
     assert!(unit.mode.is_run_custom_build());
     // Using the `BuildDeps` information we'll have previously parsed and
     // inserted into `build_explicit_deps` built an initial snapshot of the
@@ -1644,11 +1668,18 @@ See https://doc.rust-lang.org/cargo/reference/build-scripts.html#rerun-if-change
     } else {
         // Create Vec since mutable build_runner is needed in closure.
         let deps = Vec::from(build_runner.unit_deps(unit));
+        info!(
+            deps = ?deps
+                .iter()
+                .map(|dep| ShortDebugUnit(&dep.unit))
+                .collect::<Vec<_>>(),
+            "dep units"
+        );
         deps.into_iter()
             .map(|dep| DepFingerprint::new(build_runner, unit, &dep))
             .collect::<CargoResult<Vec<_>>>()?
     };
-    info!(?deps);
+    info!(?deps, "dep fingerprints");
 
     let rustflags = unit.rustflags.to_vec();
 

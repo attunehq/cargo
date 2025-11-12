@@ -124,9 +124,8 @@ pub fn print_available_tests(ws: &Workspace<'_>, options: &CompileOptions) -> Ca
 ///
 /// The first returned value here is the argument to pass to rustc, and the
 /// second is the cwd that rustc should operate in.
-#[instrument(skip_all)]
+#[instrument(skip_all, fields(pkg = ?unit.pkg))]
 pub fn path_args(ws: &Workspace<'_>, unit: &Unit) -> (PathBuf, PathBuf) {
-    info!(pkg = ?unit.pkg, "unit");
     let src = match unit.target.src_path() {
         TargetSourcePath::Path(path) => path.to_path_buf(),
         TargetSourcePath::Metabuild => unit.pkg.manifest().metabuild_path(ws.build_dir()),

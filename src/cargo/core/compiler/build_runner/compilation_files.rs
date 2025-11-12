@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lazycell::LazyCell;
-use tracing::debug;
+use tracing::{debug, info, instrument};
 
 use super::{BuildContext, BuildRunner, CompileKind, FileFlavor, Layout};
 use crate::core::compiler::{CompileMode, CompileTarget, CrateType, FileType, Unit};
@@ -275,6 +275,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     ///
     /// The "prefix" should be something to distinguish the file from other
     /// files in the fingerprint directory.
+    #[instrument(skip_all, fields(unit = ?unit.target.name(), ?prefix))]
     pub fn fingerprint_file_path(&self, unit: &Unit, prefix: &str) -> PathBuf {
         // Different targets need to be distinguished in the
         let kind = unit.target.kind().description();
@@ -287,6 +288,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         } else {
             ""
         };
+        info!(?prefix, ?flavor, ?kind, target = ?unit.target.name(), "fingerprint file name");
         let name = format!("{}{}{}-{}", prefix, flavor, kind, unit.target.name());
         self.fingerprint_dir(unit).join(name)
     }
