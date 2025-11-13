@@ -990,6 +990,7 @@ impl Fingerprint {
     ///
     /// The purpose of this is exclusively to produce a diagnostic message
     /// [`DirtyReason`], indicating why we're recompiling something.
+    #[instrument(name = "Fingerprint::compare", skip_all)]
     fn compare(&self, old: &Fingerprint) -> DirtyReason {
         if self.rustc != old.rustc {
             return DirtyReason::RustcChanged;
@@ -1010,6 +1011,7 @@ impl Fingerprint {
             return DirtyReason::TargetConfigurationChanged;
         }
         if self.path != old.path {
+            info!(old = ?old.path, new = ?self.path, "path to source changed");
             return DirtyReason::PathToSourceChanged;
         }
         if self.profile != old.profile {
@@ -1357,8 +1359,10 @@ impl DepFingerprint {
         // `path` then we just hash the name, but otherwise we hash the full
         // id as it won't change when the directory is renamed.
         let pkg_id = if dep.unit.pkg.package_id().source_id().is_path() {
+            info!(pkg_id = ?dep.unit.pkg.package_id().name(), "path pkg_id");
             util::hash_u64(dep.unit.pkg.package_id().name())
         } else {
+            info!(pkg_id = ?dep.unit.pkg.package_id(), "pkg_id");
             util::hash_u64(dep.unit.pkg.package_id())
         };
 
@@ -1597,13 +1601,16 @@ fn calculate_normal(
     let mut declared_features = unit.pkg.summary().features().keys().collect::<Vec<_>>();
     declared_features.sort(); // to avoid useless rebuild if the user orders it's features
                               // differently
+    let path = path_args(build_runner.bcx.ws, unit).0;
+    let path_hash = util::hash_u64(path.clone());
+    info!(?path, ?path_hash, "fingerprint path hash");
     Ok(Fingerprint {
         rustc: util::hash_u64(&build_runner.bcx.rustc().verbose_version),
         target: util::hash_u64(&unit.target),
         profile: profile_hash,
         // Note that .0 is hashed here, not .1 which is the cwd. That doesn't
         // actually affect the output artifact so there's no need to hash it.
-        path: util::hash_u64(path_args(build_runner.bcx.ws, unit).0),
+        path: path_hash,
         features: format!("{:?}", unit.features),
         declared_features: format!("{declared_features:?}"),
         deps,
@@ -1683,7 +1690,7 @@ See https://doc.rust-lang.org/cargo/reference/build-scripts.html#rerun-if-change
 
     let rustflags = unit.rustflags.to_vec();
 
-    Ok(Fingerprint {
+    let ret = Fingerprint {
         local: Mutex::new(local),
         rustc: util::hash_u64(&build_runner.bcx.rustc().verbose_version),
         deps,
@@ -1694,7 +1701,9 @@ See https://doc.rust-lang.org/cargo/reference/build-scripts.html#rerun-if-change
         // in the execution of the build script, but... this may be a latent
         // bug in Cargo.
         ..Fingerprint::new()
-    })
+    };
+    info!(path = ?ret.path, "run-custom-build fingerprint path");
+    Ok(ret)
 }
 
 /// Get ready to compute the [`LocalFingerprint`] values
