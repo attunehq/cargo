@@ -847,6 +847,7 @@ impl LocalFingerprint {
     ///
     /// * Another is the `rerun-if-changed` directive from build scripts. This
     ///   is where we'll find whether files have actually changed
+
     fn find_stale_item(
         &self,
         mtime_cache: &mut HashMap<PathBuf, FileTime>,
@@ -993,55 +994,77 @@ impl Fingerprint {
     #[instrument(name = "Fingerprint::compare", skip_all)]
     fn compare(&self, old: &Fingerprint) -> DirtyReason {
         if self.rustc != old.rustc {
-            return DirtyReason::RustcChanged;
+            let reason = DirtyReason::RustcChanged;
+            debug!(?reason, "compare returning");
+            return reason;
         }
         if self.features != old.features {
-            return DirtyReason::FeaturesChanged {
+            let reason = DirtyReason::FeaturesChanged {
                 old: old.features.clone(),
                 new: self.features.clone(),
             };
+            debug!(?reason, "compare returning");
+            return reason;
         }
         if self.declared_features != old.declared_features {
-            return DirtyReason::DeclaredFeaturesChanged {
+            let reason = DirtyReason::DeclaredFeaturesChanged {
                 old: old.declared_features.clone(),
                 new: self.declared_features.clone(),
             };
+            debug!(?reason, "compare returning");
+            return reason;
         }
         if self.target != old.target {
-            return DirtyReason::TargetConfigurationChanged;
+            let reason = DirtyReason::TargetConfigurationChanged;
+            debug!(?reason, "compare returning");
+            return reason;
         }
         if self.path != old.path {
             info!(old = ?old.path, new = ?self.path, "path to source changed");
-            return DirtyReason::PathToSourceChanged;
+            let reason = DirtyReason::PathToSourceChanged;
+            debug!(?reason, "compare returning");
+            return reason;
         }
         if self.profile != old.profile {
-            return DirtyReason::ProfileConfigurationChanged;
+            let reason = DirtyReason::ProfileConfigurationChanged;
+            debug!(?reason, "compare returning");
+            return reason;
         }
         if self.rustflags != old.rustflags {
-            return DirtyReason::RustflagsChanged {
+            let reason = DirtyReason::RustflagsChanged {
                 old: old.rustflags.clone(),
                 new: self.rustflags.clone(),
             };
+            debug!(?reason, "compare returning");
+            return reason;
         }
         if self.config != old.config {
-            return DirtyReason::ConfigSettingsChanged;
+            let reason = DirtyReason::ConfigSettingsChanged;
+            debug!(?reason, "compare returning");
+            return reason;
         }
         if self.compile_kind != old.compile_kind {
-            return DirtyReason::CompileKindChanged;
+            let reason = DirtyReason::CompileKindChanged;
+            debug!(?reason, "compare returning");
+            return reason;
         }
         let my_local = self.local.lock().unwrap();
         let old_local = old.local.lock().unwrap();
         if my_local.len() != old_local.len() {
-            return DirtyReason::LocalLengthsChanged;
+            let reason = DirtyReason::LocalLengthsChanged;
+            debug!(?reason, "compare returning");
+            return reason;
         }
         for (new, old) in my_local.iter().zip(old_local.iter()) {
             match (new, old) {
                 (LocalFingerprint::Precalculated(a), LocalFingerprint::Precalculated(b)) => {
                     if a != b {
-                        return DirtyReason::PrecalculatedComponentsChanged {
+                        let reason = DirtyReason::PrecalculatedComponentsChanged {
                             old: b.to_string(),
                             new: a.to_string(),
                         };
+                        debug!(?reason, "compare returning");
+                        return reason;
                     }
                 }
                 (
@@ -1055,13 +1078,17 @@ impl Fingerprint {
                     },
                 ) => {
                     if adep != bdep {
-                        return DirtyReason::DepInfoOutputChanged {
+                        let reason = DirtyReason::DepInfoOutputChanged {
                             old: bdep.clone(),
                             new: adep.clone(),
                         };
+                        debug!(?reason, "compare returning");
+                        return reason;
                     }
                     if checksum_a != checksum_b {
-                        return DirtyReason::ChecksumUseChanged { old: *checksum_b };
+                        let reason = DirtyReason::ChecksumUseChanged { old: *checksum_b };
+                        debug!(?reason, "compare returning");
+                        return reason;
                     }
                 }
                 (
@@ -1075,16 +1102,20 @@ impl Fingerprint {
                     },
                 ) => {
                     if aout != bout {
-                        return DirtyReason::RerunIfChangedOutputFileChanged {
+                        let reason = DirtyReason::RerunIfChangedOutputFileChanged {
                             old: bout.clone(),
                             new: aout.clone(),
                         };
+                        debug!(?reason, "compare returning");
+                        return reason;
                     }
                     if apaths != bpaths {
-                        return DirtyReason::RerunIfChangedOutputPathsChanged {
+                        let reason = DirtyReason::RerunIfChangedOutputPathsChanged {
                             old: bpaths.clone(),
                             new: apaths.clone(),
                         };
+                        debug!(?reason, "compare returning");
+                        return reason;
                     }
                 }
                 (
@@ -1098,61 +1129,77 @@ impl Fingerprint {
                     },
                 ) => {
                     if *akey != *bkey {
-                        return DirtyReason::EnvVarsChanged {
+                        let reason = DirtyReason::EnvVarsChanged {
                             old: bkey.clone(),
                             new: akey.clone(),
                         };
+                        debug!(?reason, "compare returning");
+                        return reason;
                     }
                     if *avalue != *bvalue {
-                        return DirtyReason::EnvVarChanged {
+                        let reason = DirtyReason::EnvVarChanged {
                             name: akey.clone(),
                             old_value: bvalue.clone(),
                             new_value: avalue.clone(),
                         };
+                        debug!(?reason, "compare returning");
+                        return reason;
                     }
                 }
                 (a, b) => {
-                    return DirtyReason::LocalFingerprintTypeChanged {
+                    let reason = DirtyReason::LocalFingerprintTypeChanged {
                         old: b.kind(),
                         new: a.kind(),
-                    }
+                    };
+                    debug!(?reason, "compare returning");
+                    return reason;
                 }
             }
         }
 
         if self.deps.len() != old.deps.len() {
-            return DirtyReason::NumberOfDependenciesChanged {
+            let reason = DirtyReason::NumberOfDependenciesChanged {
                 old: old.deps.len(),
                 new: self.deps.len(),
             };
+            debug!(?reason, "compare returning");
+            return reason;
         }
         for (a, b) in self.deps.iter().zip(old.deps.iter()) {
             if a.name != b.name {
-                return DirtyReason::UnitDependencyNameChanged {
+                let reason = DirtyReason::UnitDependencyNameChanged {
                     old: b.name,
                     new: a.name,
                 };
+                debug!(?reason, "compare returning");
+                return reason;
             }
 
             if a.fingerprint.hash_u64() != b.fingerprint.hash_u64() {
-                return DirtyReason::UnitDependencyInfoChanged {
+                let reason = DirtyReason::UnitDependencyInfoChanged {
                     new_name: a.name,
                     new_fingerprint: a.fingerprint.hash_u64(),
                     old_name: b.name,
                     old_fingerprint: b.fingerprint.hash_u64(),
                 };
+                debug!(?reason, "compare returning");
+                return reason;
             }
         }
 
         if !self.fs_status.up_to_date() {
-            return DirtyReason::FsStatusOutdated(self.fs_status.clone());
+            let reason = DirtyReason::FsStatusOutdated(self.fs_status.clone());
+            debug!(?reason, "compare returning");
+            return reason;
         }
 
         // This typically means some filesystem modifications happened or
         // something transitive was odd. In general we should strive to provide
         // a better error message than this, so if you see this message a lot it
         // likely means this method needs to be updated!
-        DirtyReason::NothingObvious
+        let reason = DirtyReason::NothingObvious;
+        debug!(?reason, "compare returning");
+        reason
     }
 
     /// Dynamically inspect the local filesystem to update the `fs_status` field
@@ -1163,6 +1210,7 @@ impl Fingerprint {
     /// dependencies up to this unit as well. This function assumes that the
     /// unit starts out as [`FsStatus::Stale`] and then it will optionally switch
     /// it to `UpToDate` if it can.
+    #[instrument(name = "Fingerprint::check_filesystem", skip_all)]
     fn check_filesystem(
         &mut self,
         mtime_cache: &mut HashMap<PathBuf, FileTime>,
@@ -1191,6 +1239,7 @@ impl Fingerprint {
             };
             assert!(mtimes.insert(output.clone(), mtime).is_none());
         }
+        debug!(?mtimes, "output mtimes");
 
         let opt_max = mtimes.iter().max_by_key(|kv| kv.1);
         let Some((max_path, max_mtime)) = opt_max else {
@@ -1206,6 +1255,7 @@ impl Fingerprint {
         );
 
         for dep in self.deps.iter() {
+            debug!(?dep, "checking dependency staleness");
             let dep_mtimes = match &dep.fingerprint.fs_status {
                 FsStatus::UpToDate { mtimes } => mtimes,
                 // If our dependency is stale, so are we, so bail out.
@@ -1213,10 +1263,12 @@ impl Fingerprint {
                 | FsStatus::StaleItem(_)
                 | FsStatus::StaleDependency { .. }
                 | FsStatus::StaleDepFingerprint { .. } => {
+                    debug!(?dep, "dependency is stale, bailing");
                     self.fs_status = FsStatus::StaleDepFingerprint { name: dep.name };
                     return Ok(());
                 }
             };
+            debug!(?dep, ?dep_mtimes, "dep mtimes");
 
             // If our dependency edge only requires the rmeta file to be present
             // then we only need to look at that one output file, otherwise we
@@ -1268,7 +1320,9 @@ impl Fingerprint {
         // all our `LocalFingerprint` information to see if we have any stale
         // files for this package itself. If we do find something log a helpful
         // message and bail out so we stay stale.
+        debug!("checking local fingerprints");
         for local in self.local.get_mut().unwrap().iter() {
+            debug!(?local, "checking local fingerprint");
             if let Some(item) = local.find_stale_item(
                 mtime_cache,
                 checksum_cache,
@@ -2007,6 +2061,7 @@ fn pkg_fingerprint(bcx: &BuildContext<'_, '_>, pkg: &Package) -> CargoResult<Str
 }
 
 /// The `reference` file is considered as "stale" if any file from `paths` has a newer mtime.
+#[instrument(name = "find_stale_file", skip_all)]
 fn find_stale_file<I, P>(
     mtime_cache: &mut HashMap<PathBuf, FileTime>,
     checksum_cache: &mut HashMap<PathBuf, Checksum>,
